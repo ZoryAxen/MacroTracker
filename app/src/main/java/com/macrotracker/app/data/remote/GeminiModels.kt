@@ -140,3 +140,92 @@ object GeminiResponseParser {
 }
 
 class GeminiException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+object GeminiModelFilter {
+    val DEFAULT_MODELS: List<String> = listOf(
+        "gemini-2.5-flash",
+        "gemini-flash-latest",
+        "gemini-2.5-flash-lite",
+        "gemini-flash-lite-latest"
+    )
+
+    private val FLASH_MODEL_REGEX = Regex(
+        """^gemini-(?:flash(?:-lite)?-latest|(\d+)(?:\.(\d+))?-flash(?:-lite)?(?:-preview)?)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private data class ParsedFlashModel(
+        val id: String,
+        val major: Int?,
+        val minor: Int,
+        val isLite: Boolean,
+        val isPreview: Boolean,
+        val isLatestAlias: Boolean
+    )
+
+    fun isSupportedFlashModel(modelName: String): Boolean {
+        val parsed = parse(modelName) ?: return false
+        return parsed.isLatestAlias || isModernVersion(parsed)
+    }
+
+    internal fun filterAndSort(models: List<GeminiModelInfo>): List<String> {
+        val parsed = models
+            .filter { it.supportedGenerationMethods.contains("generateContent") }
+            .mapNotNull { parse(it.name) }
+            .distinctBy { it.id }
+
+        val modern = parsed.filter { it.isLatestAlias || isModernVersion(it) }
+        val preferred = modern.ifEmpty { parsed }
+
+        val candidateIds = preferred.map { it.id }.toSet()
+        val deduplicated = preferred.filterNot { item ->
+            item.isPreview && candidateIds.contains(item.id.removeSuffix("-preview"))
+        }
+
+        return sortParsed(deduplicated).map { it.id }
+    }
+
+    fun mergeWithDefaults(currentModel: String?): List<String> {
+        val combined = buildList {
+            addAll(DEFAULT_MODELS)
+            val cleanCurrent = currentModel?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanCurrent != null && isSupportedFlashModel(cleanCurrent)) {
+                add(cleanCurrent)
+            }
+        }
+        val parsed = combined
+            .mapNotNull(::parse)
+            .distinctBy { it.id }
+        return sortParsed(parsed).map { it.id }
+    }
+
+    private fun parse(rawModelName: String): ParsedFlashModel? {
+        val normalized = rawModelName.trim().lowercase().removePrefix("models/")
+        val match = FLASH_MODEL_REGEX.matchEntire(normalized) ?: return null
+        val major = match.groupValues[1].toIntOrNull()
+        val minor = match.groupValues[2].toIntOrNull() ?: 0
+        return ParsedFlashModel(
+            id = normalized,
+            major = major,
+            minor = minor,
+            isLite = normalized.contains("-flash-lite"),
+            isPreview = normalized.endsWith("-preview"),
+            isLatestAlias = normalized.endsWith("-latest")
+        )
+    }
+
+    private fun isModernVersion(parsed: ParsedFlashModel): Boolean {
+        val major = parsed.major ?: return false
+        return major > 2 || (major == 2 && parsed.minor >= 5)
+    }
+
+    private fun sortParsed(models: List<ParsedFlashModel>): List<ParsedFlashModel> =
+        models.sortedWith(
+            compareBy<ParsedFlashModel> { it.isLite }
+                .thenBy { it.isLatestAlias }
+                .thenByDescending { it.major ?: -1 }
+                .thenByDescending { it.minor }
+                .thenBy { it.isPreview }
+                .thenBy { it.id }
+        )
+}

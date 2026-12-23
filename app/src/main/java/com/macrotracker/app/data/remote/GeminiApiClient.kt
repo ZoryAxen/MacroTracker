@@ -117,18 +117,7 @@ class GeminiApiClient(
                     throw GeminiException(formatHttpError(response.code, rawBody, ""))
                 }
                 val decoded = json.decodeFromString<GeminiModelsListResponse>(rawBody)
-                decoded.models
-                    .filter { model ->
-                        model.name.contains("gemini", ignoreCase = true) &&
-                            model.supportedGenerationMethods.contains("generateContent")
-                    }
-                    .map { it.name.removePrefix("models/") }
-                    .distinct()
-                    .sortedWith(
-                        compareByDescending<String> { it.contains("flash", ignoreCase = true) && !it.contains("lite", ignoreCase = true) }
-                            .thenByDescending { it.contains("flash-lite", ignoreCase = true) }
-                            .thenBy { it }
-                    )
+                GeminiModelFilter.filterAndSort(decoded.models)
             }
         }.recoverCatching { throwable ->
             when (throwable) {
@@ -142,10 +131,13 @@ class GeminiApiClient(
     suspend fun testConnection(apiKey: String, model: String): Result<String> = withContext(Dispatchers.IO) {
         fetchAvailableModels(apiKey).mapCatching { models ->
             val cleanModel = model.trim().removePrefix("models/")
-            if (models.any { it.equals(cleanModel, ignoreCase = true) }) {
-                "Connected! Model \"$cleanModel\" is available (${models.size} Gemini models found)."
-            } else {
-                "API key works (${models.size} models found), but \"$cleanModel\" wasn't listed. Pick one from Fetch Models."
+            when {
+                models.any { it.equals(cleanModel, ignoreCase = true) } ->
+                    "Connected! Model \"$cleanModel\" is available (${models.size} Flash model(s) found)."
+                models.isEmpty() ->
+                    "API key works, but no supported Flash models were listed for this key."
+                else ->
+                    "API key works (${models.size} Flash model(s) found), but \"$cleanModel\" isn't a supported Flash model. Tap Fetch Models to pick one."
             }
         }
     }

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.macrotracker.app.data.remote.GeminiModelFilter
 import com.macrotracker.app.data.repository.MacroRepository
 import com.macrotracker.app.domain.GoalMode
 import com.macrotracker.app.domain.ThemeMode
@@ -23,7 +24,7 @@ data class SettingsUiState(
     val caloriesDraft: String = "2000",
     val proteinDraft: String = "150",
     val goalModeDraft: GoalMode = GoalMode.CUT,
-    val availableModels: List<String> = emptyList(),
+    val availableModels: List<String> = GeminiModelFilter.DEFAULT_MODELS,
     val isFetchingModels: Boolean = false,
     val isTestingConnection: Boolean = false,
     val connectionStatusMessage: String? = null,
@@ -51,6 +52,7 @@ class SettingsViewModel(private val repository: MacroRepository) : ViewModel() {
                             caloriesDraft = settings.defaultCalorieTarget.toString(),
                             proteinDraft = settings.defaultProteinTarget.toString(),
                             goalModeDraft = settings.defaultGoalMode,
+                            availableModels = GeminiModelFilter.mergeWithDefaults(settings.geminiModel),
                             initialized = true
                         )
                     } else {
@@ -104,12 +106,30 @@ class SettingsViewModel(private val repository: MacroRepository) : ViewModel() {
         viewModelScope.launch {
             repository.fetchAvailableGeminiModels(snapshot.apiKeyDraft)
                 .onSuccess { models ->
-                    _uiState.update {
-                        it.copy(
-                            isFetchingModels = false,
-                            availableModels = models,
-                            connectionStatusMessage = "Found ${models.size} Gemini model(s). Select one from the dropdown."
-                        )
+                    _uiState.update { current ->
+                        if (models.isEmpty()) {
+                            current.copy(
+                                isFetchingModels = false,
+                                availableModels = GeminiModelFilter.mergeWithDefaults(current.modelDraft),
+                                connectionStatusMessage = "API key works, but no supported Flash models were returned. Showing default Flash options."
+                            )
+                        } else {
+                            val matchingCurrent = models.firstOrNull {
+                                it.equals(current.modelDraft.trim(), ignoreCase = true)
+                            }
+                            val resolvedModel = matchingCurrent ?: models.first()
+                            val message = if (matchingCurrent != null) {
+                                "Found ${models.size} supported Flash model(s). Select one from the dropdown."
+                            } else {
+                                "Found ${models.size} supported Flash model(s). Switched selection to \"$resolvedModel\" — tap Save AI Settings to apply."
+                            }
+                            current.copy(
+                                isFetchingModels = false,
+                                availableModels = models,
+                                modelDraft = resolvedModel,
+                                connectionStatusMessage = message
+                            )
+                        }
                     }
                 }
                 .onFailure { error ->
@@ -204,7 +224,8 @@ class SettingsViewModel(private val repository: MacroRepository) : ViewModel() {
                             modelDraft = settings.geminiModel,
                             caloriesDraft = settings.defaultCalorieTarget.toString(),
                             proteinDraft = settings.defaultProteinTarget.toString(),
-                            goalModeDraft = settings.defaultGoalMode
+                            goalModeDraft = settings.defaultGoalMode,
+                            availableModels = GeminiModelFilter.mergeWithDefaults(settings.geminiModel)
                         )
                     }
                     refreshStorageSize()

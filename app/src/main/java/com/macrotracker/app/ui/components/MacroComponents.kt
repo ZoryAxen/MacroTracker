@@ -1,6 +1,10 @@
 package com.macrotracker.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,14 +32,12 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -56,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -80,6 +83,7 @@ import com.macrotracker.app.domain.formatMacro
 import com.macrotracker.app.domain.formatTime
 import com.macrotracker.app.ui.theme.CarbsTint
 import com.macrotracker.app.ui.theme.FatTint
+import com.macrotracker.app.ui.theme.tabular
 import java.io.File
 
 @Composable
@@ -96,6 +100,16 @@ fun MacroProgressRing(
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val clamped = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "ringProgress"
+    )
+    val valueStyle = if (size >= 126.dp) {
+        MaterialTheme.typography.headlineMedium.tabular()
+    } else {
+        MaterialTheme.typography.headlineSmall.tabular()
+    }
 
     Column(
         modifier = modifier,
@@ -118,11 +132,11 @@ fun MacroProgressRing(
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                 )
-                if (clamped > 0f) {
+                if (animatedProgress > 0f) {
                     drawArc(
                         color = ringColor,
                         startAngle = -90f,
-                        sweepAngle = 360f * clamped,
+                        sweepAngle = 360f * animatedProgress,
                         useCenter = false,
                         topLeft = Offset(inset, inset),
                         size = arcSize,
@@ -133,30 +147,38 @@ fun MacroProgressRing(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = valueText,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = valueStyle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
                 )
                 Text(
                     text = targetText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Text(
-            text = statusText,
-            style = MaterialTheme.typography.labelSmall,
-            color = ringColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = ringColor.copy(alpha = 0.12f)
+        ) {
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = ringColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
     }
 }
 
@@ -185,13 +207,14 @@ fun CompactMacroChip(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = tint.copy(alpha = 0.12f)
+        shape = RoundedCornerShape(999.dp),
+        color = tint.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.22f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -201,7 +224,7 @@ fun CompactMacroChip(
             )
             Text(
                 text = "$label $value",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -228,6 +251,12 @@ fun MealCard(
     var editingItem by remember { mutableStateOf<MealItemEntity?>(null) }
     var scalingItem by remember { mutableStateOf<MealItemEntity?>(null) }
 
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "mealChevron"
+    )
+
     val photos = remember(mealWithItems.meal.photoPathsJson) {
         mealWithItems.meal.decodePhotoPaths()
             .map { photoStorage.resolvePhotoFile(it) }
@@ -236,13 +265,11 @@ fun MealCard(
     val totals = mealWithItems.totals
     val sortedItems = mealWithItems.sortedItems
 
-    Card(
+    ModernCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
@@ -261,22 +288,22 @@ fun MealCard(
                         )
                         mealWithItems.tag?.let { tag ->
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(999.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Text(
                                     text = tag.displayName,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = formatTime(mealWithItems.meal.loggedAt),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -349,21 +376,23 @@ fun MealCard(
                             contentDescription = "Meal photo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(68.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(70.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { lightboxFile = file }
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Primary macros prominent, C/F quiet
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded },
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -373,26 +402,27 @@ fun MealCard(
                 ) {
                     Text(
                         text = "${formatCalories(totals.calories)} kcal",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.tabular(),
                         color = MaterialTheme.colorScheme.secondary,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${formatMacro(totals.proteinGrams)}g protein",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.tabular(),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
                 Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    imageVector = Icons.Rounded.ExpandMore,
                     contentDescription = if (expanded) "Hide items" else "Show items",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.rotate(chevronRotation)
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -404,22 +434,22 @@ fun MealCard(
                 )
                 Text(
                     text = "${sortedItems.size} item${if (sortedItems.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 10.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    Spacer(modifier = Modifier.height(8.dp))
+                Column(modifier = Modifier.padding(top = 12.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     if (mealWithItems.meal.aiSummary.isNotBlank()) {
                         Text(
                             text = mealWithItems.meal.aiSummary,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            modifier = Modifier.padding(bottom = 10.dp)
                         )
                     }
 
@@ -428,13 +458,13 @@ fun MealCard(
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -446,7 +476,7 @@ fun MealCard(
                                     Text(
                                         text = "${item.quantityLabel} · ${formatCalories(item.calories)} kcal · ${formatMacro(item.proteinGrams)}g P" +
                                             " (C ${formatMacro(item.carbsGrams)}g / F ${formatMacro(item.fatGrams)}g)",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -485,13 +515,14 @@ fun MealCard(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
                             onClick = onEditMeal,
+                            shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -500,6 +531,7 @@ fun MealCard(
                         }
                         OutlinedButton(
                             onClick = onLogAgain,
+                            shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -615,14 +647,22 @@ fun ItemEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Food name") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -630,6 +670,7 @@ fun ItemEditorDialog(
                     onValueChange = { quantity = it },
                     label = { Text("Portion / quantity") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -637,16 +678,20 @@ fun ItemEditorDialog(
                         value = calories,
                         onValueChange = { calories = it },
                         label = { Text("Calories") },
+                        textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = protein,
                         onValueChange = { protein = it },
                         label = { Text("Protein (g)") },
+                        textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -655,23 +700,27 @@ fun ItemEditorDialog(
                         value = carbs,
                         onValueChange = { carbs = it },
                         label = { Text("Carbs (g)") },
+                        textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = fat,
                         onValueChange = { fat = it },
                         label = { Text("Fat (g)") },
+                        textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     onSave(
                         name.trim().ifBlank { "Food item" },
@@ -681,7 +730,8 @@ fun ItemEditorDialog(
                         carbs.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                         fat.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                     )
-                }
+                },
+                shape = RoundedCornerShape(999.dp)
             ) {
                 Text("Save")
             }
@@ -704,7 +754,14 @@ fun ScaleItemDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Scale Portion") },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = "Scale Portion",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -718,7 +775,13 @@ fun ScaleItemDialog(
                     presets.forEach { (factor, label) ->
                         AssistChip(
                             onClick = { onScale(factor) },
-                            label = { Text(label) }
+                            shape = RoundedCornerShape(999.dp),
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.tabular()
+                                )
+                            }
                         )
                     }
                 }
@@ -726,19 +789,22 @@ fun ScaleItemDialog(
                     value = custom,
                     onValueChange = { custom = it },
                     label = { Text("Custom multiplier (e.g. 0.33)") },
+                    textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     val value = custom.toDoubleOrNull()
                     if (value != null && value > 0.0) onScale(value)
                 },
-                enabled = (custom.toDoubleOrNull() ?: 0.0) > 0.0
+                enabled = (custom.toDoubleOrNull() ?: 0.0) > 0.0,
+                shape = RoundedCornerShape(999.dp)
             ) {
                 Text("Apply")
             }
@@ -764,23 +830,34 @@ fun EditTargetsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = caloriesText,
                     onValueChange = { caloriesText = it },
                     label = { Text("Calorie target (kcal)") },
+                    textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = proteinText,
                     onValueChange = { proteinText = it },
                     label = { Text("Protein minimum (g)") },
+                    textStyle = MaterialTheme.typography.bodyMedium.tabular(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
@@ -804,12 +881,13 @@ fun EditTargetsDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     val cal = caloriesText.toIntOrNull() ?: initialCalories
                     val pro = proteinText.toIntOrNull() ?: initialProtein
                     onSave(cal.coerceIn(500, 10000), pro.coerceIn(20, 600), selectedMode)
-                }
+                },
+                shape = RoundedCornerShape(999.dp)
             ) {
                 Text("Save")
             }

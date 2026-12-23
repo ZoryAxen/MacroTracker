@@ -1,14 +1,20 @@
 package com.macrotracker.app.ui.history
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,17 +23,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,12 +46,14 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,12 +66,16 @@ import com.macrotracker.app.domain.formatCalories
 import com.macrotracker.app.domain.formatDateShort
 import com.macrotracker.app.domain.formatMacro
 import com.macrotracker.app.domain.formatSessionRange
+import com.macrotracker.app.ui.components.ModernCard
 import com.macrotracker.app.ui.components.SecondaryMacrosRow
+import com.macrotracker.app.ui.components.adaptiveHorizontalPadding
+import com.macrotracker.app.ui.components.windowWidthBucket
 import com.macrotracker.app.ui.theme.AmberAccent
 import com.macrotracker.app.ui.theme.StatusAmber
 import com.macrotracker.app.ui.theme.StatusGreen
 import com.macrotracker.app.ui.theme.StatusRed
 import com.macrotracker.app.ui.theme.TealPrimary
+import com.macrotracker.app.ui.theme.tabular
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -76,106 +90,229 @@ fun HistoryScreen(
 ) {
     val vm: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory(repository))
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 title = {
                     Text(
                         text = "History & Trends",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleLarge
                     )
                 }
             )
         }
     ) { padding ->
-        LazyColumn(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(padding)
         ) {
-            // Trends Card
-            item {
-                TrendsCard(
-                    trends = state.trends,
-                    windowDays = state.trendWindowDays,
-                    onSelectWindow = { vm.setTrendWindow(it) }
-                )
-            }
+            val horizontalPadding = adaptiveHorizontalPadding(windowWidthBucket(maxWidth))
+            val isTwoPane = maxWidth >= 720.dp
 
-            // View Toggle: List vs Calendar
-            item {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = state.viewMode == HistoryViewMode.LIST,
-                        onClick = { vm.setViewMode(HistoryViewMode.LIST) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+            if (isTwoPane) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = horizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.46f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 8.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text("List")
-                    }
-                    SegmentedButton(
-                        selected = state.viewMode == HistoryViewMode.CALENDAR,
-                        onClick = { vm.setViewMode(HistoryViewMode.CALENDAR) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                    ) {
-                        Text("Calendar")
-                    }
-                }
-            }
-
-            if (state.viewMode == HistoryViewMode.LIST) {
-                if (state.allSummaries.isEmpty()) {
-                    item {
-                        EmptyHistoryHint("No logged days yet.")
-                    }
-                } else {
-                    items(state.allSummaries, key = { it.id }) { summary ->
-                        DaySummaryCard(
-                            summary = summary,
-                            onClick = { onOpenDayDetail(summary.id) }
+                        TrendsCard(
+                            trends = state.trends,
+                            windowDays = state.trendWindowDays,
+                            onSelectWindow = { vm.setTrendWindow(it) }
                         )
+                        if (state.viewMode == HistoryViewMode.CALENDAR) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                MonthCalendarCard(
+                                    displayedMonth = state.displayedMonth,
+                                    selectedDate = state.selectedDate,
+                                    sessionsByDate = state.sessionsByDate,
+                                    onPreviousMonth = { vm.previousMonth() },
+                                    onNextMonth = { vm.nextMonth() },
+                                    onSelectDate = { vm.selectDate(it) },
+                                    modifier = Modifier.widthIn(max = 420.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(0.54f)
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            HistoryViewToggle(
+                                viewMode = state.viewMode,
+                                onSelectMode = { vm.setViewMode(it) }
+                            )
+                        }
+
+                        if (state.viewMode == HistoryViewMode.LIST) {
+                            if (state.allSummaries.isEmpty()) {
+                                item { EmptyHistoryHint("No logged days yet.") }
+                            } else {
+                                items(state.allSummaries, key = { it.id }) { summary ->
+                                    DaySummaryCard(
+                                        summary = summary,
+                                        onClick = { onOpenDayDetail(summary.id) }
+                                    )
+                                }
+                            }
+                        } else {
+                            item {
+                                val label = state.selectedDate.format(
+                                    DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
+                                )
+                                Text(
+                                    text = "Days starting on $label",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+
+                            val dateSessions = state.selectedDateSessions
+                            if (dateSessions.isEmpty()) {
+                                item { EmptyHistoryHint("No log day started on this date.") }
+                            } else {
+                                items(dateSessions, key = { it.id }) { summary ->
+                                    DaySummaryCard(
+                                        summary = summary,
+                                        onClick = { onOpenDayDetail(summary.id) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             } else {
-                item {
-                    MonthCalendarCard(
-                        displayedMonth = state.displayedMonth,
-                        selectedDate = state.selectedDate,
-                        sessionsByDate = state.sessionsByDate,
-                        onPreviousMonth = { vm.previousMonth() },
-                        onNextMonth = { vm.nextMonth() },
-                        onSelectDate = { vm.selectDate(it) }
-                    )
-                }
-
-                item {
-                    val label = state.selectedDate.format(
-                        DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
-                    )
-                    Text(
-                        text = "Days starting on $label",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                val dateSessions = state.selectedDateSessions
-                if (dateSessions.isEmpty()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        top = 8.dp,
+                        bottom = 28.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     item {
-                        EmptyHistoryHint("No log day started on this date.")
-                    }
-                } else {
-                    items(dateSessions, key = { it.id }) { summary ->
-                        DaySummaryCard(
-                            summary = summary,
-                            onClick = { onOpenDayDetail(summary.id) }
+                        TrendsCard(
+                            trends = state.trends,
+                            windowDays = state.trendWindowDays,
+                            onSelectWindow = { vm.setTrendWindow(it) }
                         )
+                    }
+
+                    item {
+                        HistoryViewToggle(
+                            viewMode = state.viewMode,
+                            onSelectMode = { vm.setViewMode(it) }
+                        )
+                    }
+
+                    if (state.viewMode == HistoryViewMode.LIST) {
+                        if (state.allSummaries.isEmpty()) {
+                            item { EmptyHistoryHint("No logged days yet.") }
+                        } else {
+                            items(state.allSummaries, key = { it.id }) { summary ->
+                                DaySummaryCard(
+                                    summary = summary,
+                                    onClick = { onOpenDayDetail(summary.id) }
+                                )
+                            }
+                        }
+                    } else {
+                        item {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                MonthCalendarCard(
+                                    displayedMonth = state.displayedMonth,
+                                    selectedDate = state.selectedDate,
+                                    sessionsByDate = state.sessionsByDate,
+                                    onPreviousMonth = { vm.previousMonth() },
+                                    onNextMonth = { vm.nextMonth() },
+                                    onSelectDate = { vm.selectDate(it) },
+                                    modifier = Modifier.widthIn(max = 420.dp)
+                                )
+                            }
+                        }
+
+                        item {
+                            val label = state.selectedDate.format(
+                                DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.getDefault())
+                            )
+                            Text(
+                                text = "Days starting on $label",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        val dateSessions = state.selectedDateSessions
+                        if (dateSessions.isEmpty()) {
+                            item { EmptyHistoryHint("No log day started on this date.") }
+                        } else {
+                            items(dateSessions, key = { it.id }) { summary ->
+                                DaySummaryCard(
+                                    summary = summary,
+                                    onClick = { onOpenDayDetail(summary.id) }
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistoryViewToggle(
+    viewMode: HistoryViewMode,
+    onSelectMode: (HistoryViewMode) -> Unit
+) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SegmentedButton(
+            selected = viewMode == HistoryViewMode.LIST,
+            onClick = { onSelectMode(HistoryViewMode.LIST) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+        ) {
+            Text("List", style = MaterialTheme.typography.labelLarge)
+        }
+        SegmentedButton(
+            selected = viewMode == HistoryViewMode.CALENDAR,
+            onClick = { onSelectMode(HistoryViewMode.CALENDAR) },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+        ) {
+            Text("Calendar", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -187,17 +324,15 @@ private fun TrendsCard(
     windowDays: Int,
     onSelectWindow: (Int) -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+    ModernCard(
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -207,12 +342,11 @@ private fun TrendsCard(
                 Column {
                     Text(
                         text = "Rolling Averages",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleMedium
                     )
                     Text(
                         text = "Last ${trends.daysCount} logged day${if (trends.daysCount == 1) "" else "s"}",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -222,14 +356,14 @@ private fun TrendsCard(
                         onClick = { onSelectWindow(7) },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                     ) {
-                        Text("7d")
+                        Text("7d", style = MaterialTheme.typography.labelMedium.tabular())
                     }
                     SegmentedButton(
                         selected = windowDays == 30,
                         onClick = { onSelectWindow(30) },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                     ) {
-                        Text("30d")
+                        Text("30d", style = MaterialTheme.typography.labelMedium.tabular())
                     }
                 }
             }
@@ -247,7 +381,7 @@ private fun TrendsCard(
                 ) {
                     StatTile(
                         label = "Avg Calories",
-                        value = "${formatCalories(trends.avgCalories)}",
+                        value = formatCalories(trends.avgCalories),
                         sub = "${(trends.calorieHitRate * 100).roundToInt()}% on target",
                         accentColor = AmberAccent,
                         modifier = Modifier.weight(1f)
@@ -271,26 +405,33 @@ private fun TrendsCard(
                         fatGrams = trends.avgFat
                     )
                     if (trends.currentProteinStreak > 0) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = StatusGreen.copy(alpha = 0.12f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = StatusGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "${trends.currentProteinStreak}-day protein streak",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StatusGreen
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                    contentDescription = null,
+                                    tint = StatusGreen,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${trends.currentProteinStreak}-day streak",
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    color = StatusGreen
+                                )
+                            }
                         }
                     }
                 }
 
                 if (trends.chartPoints.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     MacroBarChart(
                         points = trends.chartPoints,
                         modifier = Modifier.fillMaxWidth()
@@ -311,24 +452,26 @@ private fun StatTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = accentColor.copy(alpha = 0.10f)
+        shape = RoundedCornerShape(16.dp),
+        color = accentColor.copy(alpha = 0.09f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.2f))
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium.tabular(),
                 color = accentColor
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = sub,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -347,11 +490,12 @@ private fun MacroBarChart(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Recent Days (Calories & Protein)",
@@ -365,56 +509,82 @@ private fun MacroBarChart(
         }
 
         val visiblePoints = points.takeLast(14)
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.Bottom
+                .height(92.dp)
         ) {
-            visiblePoints.forEach { day ->
-                val calRatio = (day.totals.calories / maxCalories).toFloat().coerceIn(0.03f, 1f)
-                val proRatio = (day.totals.proteinGrams / maxProtein).toFloat().coerceIn(0.03f, 1f)
-                val calColor = if (day.calorieHit) AmberAccent else StatusRed
-                val proColor = if (day.proteinHit) StatusGreen else TealPrimary
+            // Subtle horizontal reference grid lines
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (visiblePoints.size <= 7) 18.dp else 0.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    Row(
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                visiblePoints.forEach { day ->
+                    val targetCalRatio = (day.totals.calories / maxCalories).toFloat().coerceIn(0.04f, 1f)
+                    val targetProRatio = (day.totals.proteinGrams / maxProtein).toFloat().coerceIn(0.04f, 1f)
+                    val calRatio by animateFloatAsState(
+                        targetValue = targetCalRatio,
+                        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                        label = "calBar"
+                    )
+                    val proRatio by animateFloatAsState(
+                        targetValue = targetProRatio,
+                        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+                        label = "proBar"
+                    )
+                    val calColor = if (day.calorieHit) AmberAccent else StatusRed
+                    val proColor = if (day.proteinHit) StatusGreen else TealPrimary
+
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.Bottom
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .width(6.dp)
-                                .fillMaxHeight(calRatio)
-                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                .background(calColor)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(6.dp)
-                                .fillMaxHeight(proRatio)
-                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                .background(proColor)
-                        )
-                    }
-                    if (visiblePoints.size <= 7) {
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = formatDateShort(day.startedAt).substringAfter(" "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(7.dp)
+                                    .fillMaxHeight(calRatio)
+                                    .clip(RoundedCornerShape(topStart = 999.dp, topEnd = 999.dp))
+                                    .background(calColor)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(7.dp)
+                                    .fillMaxHeight(proRatio)
+                                    .clip(RoundedCornerShape(topStart = 999.dp, topEnd = 999.dp))
+                                    .background(proColor)
+                            )
+                        }
+                        if (visiblePoints.size <= 7) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = formatDateShort(day.startedAt).substringAfter(" "),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -449,7 +619,8 @@ private fun MonthCalendarCard(
     sessionsByDate: Map<LocalDate, List<DaySummary>>,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onSelectDate: (LocalDate) -> Unit
+    onSelectDate: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val monthFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
     val firstOfMonth = displayedMonth.atDay(1)
@@ -458,12 +629,11 @@ private fun MonthCalendarCard(
     val leadingBlanks = firstOfMonth.dayOfWeek.value % 7
     val dayHeaders = listOf("S", "M", "T", "W", "T", "F", "S")
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ModernCard(
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,8 +644,7 @@ private fun MonthCalendarCard(
                 }
                 Text(
                     text = displayedMonth.format(monthFormatter),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.titleMedium
                 )
                 IconButton(onClick = onNextMonth) {
                     Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month")
@@ -530,7 +699,7 @@ private fun MonthCalendarCard(
                                     .then(
                                         if (date == LocalDate.now() && !isSelected) {
                                             Modifier.border(
-                                                width = 1.dp,
+                                                width = 1.5.dp,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 shape = CircleShape
                                             )
@@ -543,7 +712,7 @@ private fun MonthCalendarCard(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         text = dayNum.toString(),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
                                         fontWeight = if (isSelected || sessions.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (isSelected) {
                                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -576,18 +745,16 @@ private fun DaySummaryCard(
     summary: DaySummary,
     onClick: () -> Unit
 ) {
-    Card(
+    ModernCard(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -596,31 +763,31 @@ private fun DaySummaryCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = formatSessionRange(summary.startedAt, summary.endedAt),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.tabular(),
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (summary.isActive) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(999.dp),
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
                                 text = "Active",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                             )
                         }
                     }
                 }
                 Text(
                     text = "${summary.mealCount} meal${if (summary.mealCount == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -632,13 +799,13 @@ private fun DaySummaryCard(
             ) {
                 Text(
                     text = "${formatCalories(summary.totals.calories)} / ${summary.calorieTarget} kcal",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = if (summary.calorieHit) AmberAccent else StatusRed
                 )
                 Text(
                     text = "${formatMacro(summary.totals.proteinGrams)} / ${summary.proteinTarget}g P",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.tabular(),
                     fontWeight = FontWeight.SemiBold,
                     color = if (summary.proteinHit) StatusGreen else TealPrimary
                 )
@@ -653,11 +820,17 @@ private fun DaySummaryCard(
                     carbsGrams = summary.totals.carbsGrams,
                     fatGrams = summary.totals.fatGrams
                 )
-                Text(
-                    text = summary.goalMode.displayName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = summary.goalMode.displayName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
     }
@@ -665,16 +838,19 @@ private fun DaySummaryCard(
 
 @Composable
 private fun EmptyHistoryHint(text: String) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    ModernCard(
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
             textAlign = TextAlign.Center
         )
     }
